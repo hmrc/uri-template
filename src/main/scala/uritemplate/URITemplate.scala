@@ -45,7 +45,7 @@ trait CanBeVars extends LowerPriorityCanBeVars {
   }
 
   implicit val seqStringCanBe: CanBeVar[Seq[String]] = new CanBeVar[Seq[String]]{
-    def canBe(v: Seq[String]) = Option(v).map(SequentialVar)
+    def canBe(v: Seq[String]) = Option(v).map(SequentialVar.apply)
   }
 
   implicit def optionCanBe[C : CanBeVar]: CanBeVar[Option[C]] = new CanBeVar[Option[C]]{
@@ -59,7 +59,7 @@ trait CanBeVars extends LowerPriorityCanBeVars {
 
 trait LowerPriorityCanBeVars {
   implicit val seqTupleCanBe: CanBeVar[Seq[(String, String)]] = new CanBeVar[Seq[(String, String)]]{
-    def canBe(v: Seq[(String, String)]) = Option(v).map(AssociativeVar)
+    def canBe(v: Seq[(String, String)]) = Option(v).map(AssociativeVar.apply)
   }
 }
 
@@ -180,11 +180,11 @@ object URITemplateParser {
 
     lazy val template = (expression | literal).* ^^ { expansions => URITemplate(expansions) }
     
-    lazy val `U+R` = (pctEncoded ^^ Encoded | reserved | unreserved) | anyChar ^^ Unencoded 
-    lazy val U     = unreserved | anyChar ^^ Unencoded    
+    lazy val `U+R` = (pctEncoded ^^ Encoded.apply | reserved | unreserved) | anyChar ^^ Unencoded.apply
+    lazy val U     = unreserved | anyChar ^^ Unencoded.apply
     
     lazy val literal:Parser[Lit] =
-      ( pctEncoded ^^ Encoded
+      ( pctEncoded ^^ Encoded.apply
       | reserved 
       | unreserved
       | ucschar
@@ -193,22 +193,22 @@ object URITemplateParser {
     
     lazy val unencodedLit =
       ( %(0x21) | %(0x23, 0x24) | %(0x26) | %(0x28, 0x3B) | %(0x3D) | %(0x3F, 0x5B)
-      | %(0x5D) | %(0x5F) | %(0x61, 0x7A) | %(0x7E)) ^^ Unencoded
+      | %(0x5D) | %(0x5F) | %(0x61, 0x7A) | %(0x7E)) ^^ Unencoded.apply
     
     lazy val expression = "{" ~> operator.? ~ variableList <~ "}" ^^ { 
       case Some(op) ~ vars => op(vars)
       case _        ~ vars => Simple(vars)
     }
-    
-    lazy val operator = 
-      ( "+" ^^^ Reserved 
-      | "#" ^^^ Fragment 
-      | "." ^^^ Label 
-      | "/" ^^^ PathSegment 
-      | ";" ^^^ PathParameter 
-      | "?" ^^^ Query 
-      | "&" ^^^ QueryContinuation 
-      | opReserve )
+
+    lazy val operator: Parser[List[VarSpec] => Expression] =
+      ("+" ^^^ ((vars: List[VarSpec]) => Reserved.apply(vars))
+        | "#" ^^^ ((vars: List[VarSpec]) => Fragment.apply(vars))
+        | "." ^^^ ((vars: List[VarSpec]) => Label.apply(vars))
+        | "/" ^^^ ((vars: List[VarSpec]) => PathSegment.apply(vars))
+        | ";" ^^^ ((vars: List[VarSpec]) => PathParameter.apply(vars))
+        | "?" ^^^ ((vars: List[VarSpec]) => Query.apply(vars))
+        | "&" ^^^ ((vars: List[VarSpec]) => QueryContinuation.apply(vars))
+        | opReserve)
     
     lazy val opReserve = ("=" | "," | "!" | "@" | "|") >> { c => failure(c + " is reserved") }
     
@@ -226,8 +226,8 @@ object URITemplateParser {
     lazy val HEXDIG = "[0-9A-Fa-f]".r
     
     lazy val pctEncoded = "%" ~ HEXDIG ~ HEXDIG ^^ { case pct ~ h1 ~ h2 => pct + h1 + h2 }
-    lazy val unreserved = (ALPHA | DIGIT | "-" | "." | "_" | "~") ^^ Encoded
-    lazy val reserved = (genDelims | subDelims) ^^ Encoded
+    lazy val unreserved = (ALPHA | DIGIT | "-" | "." | "_" | "~") ^^ Encoded.apply
+    lazy val reserved = (genDelims | subDelims) ^^ Encoded.apply
     lazy val genDelims = ":" | "/" | "?" | "#" | "[" | "]" | "@"
     lazy val subDelims = "!" | "$" | "&" | "'" | "(" | ")" | "*" | "+" | "," | ";" | "="
     
@@ -237,10 +237,10 @@ object URITemplateParser {
       | %(0x40000, 0x4FFFD) | %(0x50000,0x5FFFD) | %(0x60000,0x6FFFD)
       | %(0x70000, 0x7FFFD) | %(0x80000,0x8FFFD) | %(0x90000,0x9FFFD)
       | %(0xA0000, 0xAFFFD) | %(0xB0000,0xBFFFD) | %(0xC0000,0xCFFFD)
-      | %(0xD0000, 0xDFFFD) | %(0xE1000,0xEFFFD)) ^^ Unencoded
+      | %(0xD0000, 0xDFFFD) | %(0xE1000,0xEFFFD)) ^^ Unencoded.apply
     
     lazy val iprivate = 
-      ( %(0xE000,0xF8FF) | %(0xF0000,0xFFFFD) | %(0x100000,0x10FFFD) ) ^^ Unencoded
+      ( %(0xE000,0xF8FF) | %(0xF0000,0xFFFFD) | %(0x100000,0x10FFFD) ) ^^ Unencoded.apply
 
     lazy val anyChar = elem("anyChar", _ != 26.toChar)
     def %(v:Int) = elem(v.toHexString.toUpperCase, _.toInt == v)
